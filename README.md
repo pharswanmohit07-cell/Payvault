@@ -1,110 +1,86 @@
-# PayVault — Setup Guide
+# PayVault
 
-A payment interface + expense management SaaS built with **FastAPI (Python)** + **React**.
+PayVault is an educational payment-interface and expense-management prototype with a FastAPI backend and a React frontend. It is for learning and demonstration only; do not use it to process real payments or store real financial or customer data.
 
----
+## Features in the current source
 
-## Project Structure
+- FastAPI routes for account registration/login, user profile, wallet summaries, transactions, contacts, analytics, and admin operations.
+- SQLAlchemy models with SQLite as the local default and a PostgreSQL connection option.
+- A React 18 + Vite frontend.
+- Preset demo accounts and bundled demo login credentials are not included.
 
-```
-payvault/
-├── backend_main.py      ← FastAPI backend
-├── payvault-ui/         ← React frontend (Create React App)
-│   └── src/
-│       └── App.jsx      ← React component
-└── README.md
-```
+The checked-in source does not establish a verified payment-provider integration. Treat payments and transaction records as prototype/demo functionality, not real money movement.
 
----
+## Technology
 
-## 1. Backend — FastAPI (Python)
+- Python, FastAPI, Uvicorn, SQLAlchemy
+- python-jose, passlib, python-dotenv
+- SQLite by default; PostgreSQL via pg8000
+- React 18, Vite, lucide-react
 
-### Install dependencies
+## Requirements
+
+- Python 3.10+ (verify the version used by your hosting runtime)
+- Node.js and npm
+
+## Backend setup
+
+From the repository root:
+
 ```bash
-pip install fastapi uvicorn "python-jose[cryptography]" "passlib[bcrypt]" python-multipart
+python -m venv .venv
+# Windows PowerShell: .venv\\Scripts\\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
 ```
 
-### Run the server
+Copy `.env.example` to `.env`. Generate two different values with the command shown in that file and replace both placeholders. Each key must contain at least 32 characters. The backend refuses to start when either key is missing, empty, or too short. Never commit `.env`.
+
+Required configuration:
+
+- `SECRET_KEY` — JWT signing key; changing it invalidates existing login sessions.
+- `ADMIN_KEY` — private key for administrative requests. Send it only in the `X-Admin-Key` HTTP header; it is not accepted in request bodies or query strings.
+
+Optional configuration:
+
+- `DATABASE_URL` — defaults to local SQLite; set this to your private hosted database URL in production.
+- `ENABLE_DEMO_ACCOUNTS` — must remain `false`; preset demo accounts have been removed.
+
+Start the API:
+
 ```bash
 uvicorn backend_main:app --reload --port 8000
 ```
 
-API will be live at **http://localhost:8000**  
-Swagger docs at **http://localhost:8000/docs**
+Local API documentation is available at `http://127.0.0.1:8000/docs`.
 
----
+## Frontend setup
 
-## 2. Frontend — React
+In a second terminal:
 
-### Option A: Create React App
 ```bash
-npx create-react-app payvault-ui
 cd payvault-ui
 npm install
+npm run start
 ```
 
-Copy the App.jsx code into `src/App.jsx` (it's already there).
+Create a production build with:
 
-Run the app:
 ```bash
-npm start
-```
-```
-
-Then:
-```bash
-npm run dev
+npm run build
+npm run preview
 ```
 
-Frontend at **http://localhost:5173**
+## Screenshots and live demo
 
-### Option B: Create React App
-```bash
-npx create-react-app payvault-ui
-cd payvault-ui
-npm start
-```
+No verified screenshot or live-demo URL is documented in the current repository metadata or README. Add one after checking that it is online and contains only synthetic data.
 
-Copy `PayVault.jsx` → `src/App.jsx` (replace existing content).
+## Security and project status
 
----
+Prototype / in progress. The backend requires strong environment-provided signing and admin keys and has no fallback secrets. Historical credentials were committed in earlier Git revisions and must be treated as exposed: rotate both values before deploying this branch. Keep `ENABLE_DEMO_ACCOUNTS=false`.
 
-## Demo Login
+Production hardening still requires review of authentication/session design, admin access controls, database permissions, payment-provider integration, privacy/data retention, CORS origins, and deployment configuration. Admin endpoints require the `X-Admin-Key` header and compare its value in constant time. Do not use real payment credentials or customer information in this learning project.
 
-| Field    | Value               |
-|----------|---------------------|
-| Email    | rohit@payvault.com   |
-| Password | demo1234            |
+## License
 
-Other demo accounts available:
-- priya@payvault.com
-- teena@payvault.com
-- sneha@payvault.com
-- akankshya@payvault.com
-(All with password: demo1234)
-
----
-
-## API Endpoints
-
-| Method | Endpoint                  | Description              |
-|--------|---------------------------|--------------------------|
-| POST   | /api/auth/register        | Create new account       |
-| POST   | /api/auth/login           | Login (returns JWT)      |
-| GET    | /api/auth/me              | Get current user         |
-| GET    | /api/wallet               | Wallet balance & stats   |
-| POST   | /api/pay                  | Send payment via UPI     |
-| GET    | /api/transactions         | List all transactions    |
-| POST   | /api/transactions         | Add manual transaction   |
-| DELETE | /api/transactions/{id}    | Delete a transaction     |
-| GET    | /api/contacts             | Get frequent contacts    |
-| GET    | /api/analytics            | Spending analytics       |
-
----
-
-## Production Notes
-
-- Replace the in-memory `USERS_DB` / `TRANSACTIONS_DB` with **PostgreSQL** via SQLAlchemy or **SQLite** via Tortoise ORM
-- Replace `SECRET_KEY` with an environment variable (`os.getenv("SECRET_KEY")`)
-- Add HTTPS and set `CORS` origins to your actual domain
-- For real UPI integration, connect to **Razorpay**, **PayU**, or the NPCI sandbox
+The MIT license is proposed in [PR #2](https://github.com/pharswanmohit07-cell/Payvault/pull/2) and is not yet merged into the default branch.

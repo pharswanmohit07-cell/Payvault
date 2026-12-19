@@ -1,15 +1,23 @@
 # Python
 __pycache__/
 *.py[cod]
+*.pyc
 venv/
-.env
-*.env
+.venv/
 
-# React
+# Secrets and local environment files
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# React frontend
 payvault-ui/node_modules/
 payvault-ui/build/
-payvault-ui/.env*
 
-# OS
+# Generated local data and platform files
+%APPDATA%/
 .DS_Store
 Thumbs.db

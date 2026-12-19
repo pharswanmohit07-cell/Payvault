@@ -12,7 +12,7 @@ from passlib.context import CryptContext
 from jose import JWTError, jwt
 from datetime import datetime, timedelta
 from typing import Optional
-import uuid, os
+import uuid, os, hmac
 
 from sqlalchemy import create_engine, Column, String, Float, Boolean, Text, ForeignKey
 from sqlalchemy.engine import make_url
@@ -25,10 +25,28 @@ except ImportError:
     pass
 
 # ─── Config ────────────────────────────────────────────────────────────────────
-SECRET_KEY = os.getenv("SECRET_KEY", "payvault-super-secret-key-change-in-production")
-ADMIN_KEY  = os.getenv("ADMIN_KEY", "payvault-super-admin-key-change-in-production")
-ALGORITHM  = "HS256"
+def _required_secret(name: str) -> str:
+    value = os.getenv(name)
+    if not value or value != value.strip() or len(value) < 32:
+        raise RuntimeError(
+            f"{name} must be set to a strong random value of at least 32 characters. "
+            'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"'
+        )
+    return value
+
+
+SECRET_KEY = _required_secret("SECRET_KEY")
+ADMIN_KEY = _required_secret("ADMIN_KEY")
+ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24
+
+ENABLE_DEMO_ACCOUNTS = os.getenv("ENABLE_DEMO_ACCOUNTS", "false").strip().lower()
+if ENABLE_DEMO_ACCOUNTS not in {"false", "0", "no", "off", ""}:
+    raise RuntimeError(
+        "Preset demo accounts are disabled and cannot be enabled in this build. "
+        "Set ENABLE_DEMO_ACCOUNTS=false."
+    )
+
 
 # ─── Database ──────────────────────────────────────────────────────────────────
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./payvault.db")
@@ -119,100 +137,6 @@ def get_db():
 def hash_password(pw): return pwd_context.hash(pw)
 def verify_password(plain, hashed): return pwd_context.verify(plain, hashed)
 
-# These accounts contain synthetic balances and transaction history for classroom demos.
-# They are created only when ENABLE_DEMO_ACCOUNTS=true is set in the hosting environment.
-DEMO_USERS = [
-    {"key": "xyz", "name": "XYZ Demo", "email": "xyz@payvault.com", "password": "XYZ1234"},
-    {"key": "alex", "name": "Alex Demo", "email": "alex@payvault.com", "password": "ALEX1234"},
-    {"key": "sam", "name": "Sam Demo", "email": "sam@payvault.com", "password": "SAM1234"},
-    {"key": "maya", "name": "Maya Demo", "email": "maya@payvault.com", "password": "MAYA1234"},
-]
-
-def seed_demo_accounts():
-    enabled = os.getenv("ENABLE_DEMO_ACCOUNTS", "false").strip().lower() in {"1", "true", "yes", "on"}
-    if not enabled:
-        return
-
-    db = SessionLocal()
-    try:
-        users = {}
-        for item in DEMO_USERS:
-            user = db.query(UserModel).filter(UserModel.email == item["email"]).first()
-            if user is None:
-                initials = "".join(part[0].upper() for part in item["name"].split()[:2])
-                user = UserModel(
-                    id=str(uuid.uuid4()),
-                    name=item["name"],
-                    email=item["email"],
-                    hashed_password=hash_password(item["password"]),
-                    balance=0.0,
-                    avatar=initials,
-                    phone="",
-                    upi_id=f"{item['key']}@payvault",
-                    joined=datetime.utcnow().strftime("%Y-%m-%d"),
-                )
-                db.add(user)
-                db.flush()
-            users[item["key"]] = user
-
-        today = datetime.utcnow()
-        demo_transactions = [
-            # Opening balances
-            ("demo-xyz-opening", "xyz", "credit", "Income", "Demo opening balance", 20000.0, "PayVault Demo", 14),
-            ("demo-alex-opening", "alex", "credit", "Income", "Demo opening balance", 12000.0, "PayVault Demo", 14),
-            ("demo-sam-opening", "sam", "credit", "Income", "Demo opening balance", 8500.0, "PayVault Demo", 14),
-            ("demo-maya-opening", "maya", "credit", "Income", "Demo opening balance", 15000.0, "PayVault Demo", 14),
-            # Sample everyday activity
-            ("demo-xyz-utilities", "xyz", "debit", "Utilities", "Electricity bill", 3200.0, "City Utilities", 4),
-            ("demo-alex-groceries", "alex", "debit", "Food", "Grocery shopping", 900.0, "Fresh Market", 3),
-            ("demo-sam-entertainment", "sam", "debit", "Entertainment", "Movie tickets", 450.0, "Cinema", 3),
-            ("demo-maya-shopping", "maya", "debit", "Shopping", "Shopping purchase", 1200.0, "Urban Store", 4),
-            # Matched in-app transfers: each debit has a corresponding recipient credit.
-            ("demo-xyz-alex-out", "xyz", "debit", "Transfer", "Demo transfer to Alex", 1800.0, "Alex Demo", 2),
-            ("demo-xyz-alex-in", "alex", "credit", "Transfer", "Demo transfer from XYZ", 1800.0, "XYZ Demo", 2),
-            ("demo-maya-xyz-out", "maya", "debit", "Transfer", "Demo transfer to XYZ", 950.0, "XYZ Demo", 1),
-            ("demo-maya-xyz-in", "xyz", "credit", "Transfer", "Demo transfer from Maya", 950.0, "Maya Demo", 1),
-            ("demo-sam-maya-out", "sam", "debit", "Transfer", "Demo transfer to Maya", 600.0, "Maya Demo", 2),
-            ("demo-sam-maya-in", "maya", "credit", "Transfer", "Demo transfer from Sam", 600.0, "Sam Demo", 2),
-            ("demo-alex-sam-out", "alex", "debit", "Transfer", "Demo transfer to Sam", 750.0, "Sam Demo", 1),
-            ("demo-alex-sam-in", "sam", "credit", "Transfer", "Demo transfer from Alex", 750.0, "Alex Demo", 1),
-        ]
-
-        for txn_id, user_key, txn_type, category, description, amount, to_from, days_ago in demo_transactions:
-            exists = db.query(TransactionModel).filter(TransactionModel.id == txn_id).first()
-            if exists:
-                continue
-            txn_date = (today - timedelta(days=days_ago)).strftime("%Y-%m-%d")
-            user = users[user_key]
-            db.add(TransactionModel(
-                id=txn_id,
-                user_id=user.id,
-                type=txn_type,
-                category=category,
-                description=description,
-                amount=amount,
-                to_from=to_from,
-                date=txn_date,
-                status="completed",
-                recurring=False,
-            ))
-            if txn_type == "credit":
-                user.balance = (user.balance or 0.0) + amount
-            else:
-                user.balance = (user.balance or 0.0) - amount
-
-        db.commit()
-        print("[PayVault] Demo accounts are enabled; synthetic demo data is ready.", flush=True)
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
-
-@app.on_event("startup")
-def initialize_demo_accounts():
-    seed_demo_accounts()
-
 def create_access_token(data, expires_delta=None):
     to_encode = data.copy()
     expire = datetime.utcnow() + (expires_delta or timedelta(minutes=15))
@@ -264,11 +188,9 @@ class ExpenseCreate(BaseModel):
 class AdminTopUp(BaseModel):
     email: str
     amount: float
-    admin_key: str
 
 class AdminTopUpAll(BaseModel):
     amount: float
-    admin_key: str
 
 # ─── Auth ──────────────────────────────────────────────────────────────────────
 @app.post("/api/auth/register")
@@ -399,18 +321,30 @@ def get_analytics(current_user=Depends(get_current_user), db: Session = Depends(
         "transaction_count": len(txns),
     }
 
+def _require_admin_key(candidate: str) -> None:
+    candidate_bytes = candidate.encode("utf-8") if isinstance(candidate, str) else b""
+    configured_bytes = ADMIN_KEY.encode("utf-8")
+    if not hmac.compare_digest(candidate_bytes, configured_bytes):
+        raise HTTPException(status_code=403, detail="Invalid admin key")
+
+
 # ─── Admin ─────────────────────────────────────────────────────────────────────
 @app.get("/api/admin/users")
-def admin_list_users(admin_key: str, db: Session = Depends(get_db)):
-    if admin_key != ADMIN_KEY:
-        raise HTTPException(status_code=403, detail="Invalid admin key")
+def admin_list_users(
+    admin_key: str = Header(..., alias="X-Admin-Key"),
+    db: Session = Depends(get_db),
+):
+    _require_admin_key(admin_key)
     users = db.query(UserModel).all()
     return [user_to_dict(u) for u in users]
 
 @app.post("/api/admin/topup")
-def admin_topup(data: AdminTopUp, db: Session = Depends(get_db)):
-    if data.admin_key != ADMIN_KEY:
-        raise HTTPException(status_code=403, detail="Invalid admin key")
+def admin_topup(
+    data: AdminTopUp,
+    admin_key: str = Header(..., alias="X-Admin-Key"),
+    db: Session = Depends(get_db),
+):
+    _require_admin_key(admin_key)
     user = db.query(UserModel).filter(UserModel.email == data.email).first()
     if not user: raise HTTPException(status_code=404, detail="User not found")
     user.balance += data.amount
@@ -423,9 +357,12 @@ def admin_topup(data: AdminTopUp, db: Session = Depends(get_db)):
     return {"success": True, "new_balance": user.balance, "user": user.name}
 
 @app.post("/api/admin/topup-all")
-def admin_topup_all(data: AdminTopUpAll, db: Session = Depends(get_db)):
-    if data.admin_key != ADMIN_KEY:
-        raise HTTPException(status_code=403, detail="Invalid admin key")
+def admin_topup_all(
+    data: AdminTopUpAll,
+    admin_key: str = Header(..., alias="X-Admin-Key"),
+    db: Session = Depends(get_db),
+):
+    _require_admin_key(admin_key)
     users = db.query(UserModel).all()
     for user in users:
         user.balance += data.amount
@@ -438,9 +375,12 @@ def admin_topup_all(data: AdminTopUpAll, db: Session = Depends(get_db)):
     return {"success": True, "users_updated": len(users), "amount_each": data.amount}
 
 @app.delete("/api/admin/reset-user")
-def admin_reset_user(email: str, admin_key: str, db: Session = Depends(get_db)):
-    if admin_key != ADMIN_KEY:
-        raise HTTPException(status_code=403, detail="Invalid admin key")
+def admin_reset_user(
+    email: str,
+    admin_key: str = Header(..., alias="X-Admin-Key"),
+    db: Session = Depends(get_db),
+):
+    _require_admin_key(admin_key)
     user = db.query(UserModel).filter(UserModel.email == email).first()
     if not user: raise HTTPException(status_code=404, detail="User not found")
     db.query(TransactionModel).filter(TransactionModel.user_id == user.id).delete()
