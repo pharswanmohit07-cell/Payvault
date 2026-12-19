@@ -74,7 +74,8 @@ from fastapi import HTTPException
 import backend_main
 
 try:
-    backend_main.admin_list_users(admin_key="deliberately-wrong-candidate", db=None)
+    wrong_candidate = "bad"
+    backend_main.admin_list_users(admin_key=wrong_candidate, db=None)
 except HTTPException as exc:
     assert exc.status_code == 403
     assert os.environ["ADMIN_KEY"] not in str(exc.detail)
