@@ -25,10 +25,15 @@ except ImportError:
     pass
 
 # ─── Config ────────────────────────────────────────────────────────────────────
-SECRET_KEY = os.getenv("SECRET_KEY", "payvault-super-secret-key-change-in-production")
-ADMIN_KEY  = os.getenv("ADMIN_KEY", "payvault-super-admin-key-change-in-production")
+SECRET_KEY = os.getenv("SECRET_KEY")
+ADMIN_KEY = os.getenv("ADMIN_KEY")
 ALGORITHM  = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24
+
+if not SECRET_KEY or not ADMIN_KEY:
+    raise RuntimeError(
+        "SECRET_KEY and ADMIN_KEY must be set before the PayVault backend can start."
+    )
 
 # ─── Database ──────────────────────────────────────────────────────────────────
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./payvault.db")
