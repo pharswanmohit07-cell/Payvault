@@ -7,7 +7,7 @@ PayVault is an educational payment-interface and expense-management prototype wi
 - FastAPI routes for account registration/login, user profile, wallet summaries, transactions, contacts, analytics, and admin operations.
 - SQLAlchemy models with SQLite as the local default and a PostgreSQL connection option.
 - A React 18 + Vite frontend.
-- Optional synthetic demo-account seeding, disabled unless `ENABLE_DEMO_ACCOUNTS=true` is configured.
+- Preset demo accounts and bundled demo login credentials are not included.
 
 The checked-in source does not establish a verified payment-provider integration. Treat payments and transaction records as prototype/demo functionality, not real money movement.
 
@@ -34,17 +34,17 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Copy `.env.example` to `.env`, then replace the placeholder secrets with unique, randomly generated values. Never commit `.env`.
+Copy `.env.example` to `.env`. Generate two different values with the command shown in that file and replace both placeholders. Each key must contain at least 32 characters. The backend refuses to start when either key is missing, empty, or too short. Never commit `.env`.
 
 Required configuration:
 
-- `SECRET_KEY` — JWT signing secret.
-- `ADMIN_KEY` — private admin access key.
+- `SECRET_KEY` — JWT signing key; changing it invalidates existing login sessions.
+- `ADMIN_KEY` — private key for administrative requests. Send it only in the `X-Admin-Key` HTTP header; it is not accepted in request bodies or query strings.
 
 Optional configuration:
 
 - `DATABASE_URL` — defaults to local SQLite; set this to your private hosted database URL in production.
-- `ENABLE_DEMO_ACCOUNTS` — defaults to `false`; enable only for an isolated demo environment with synthetic data.
+- `ENABLE_DEMO_ACCOUNTS` — must remain `false`; preset demo accounts have been removed.
 
 Start the API:
 
@@ -77,9 +77,9 @@ No verified screenshot or live-demo URL is documented in the current repository 
 
 ## Security and project status
 
-Prototype / in progress. The backend source previously contained fallback values for `SECRET_KEY` and `ADMIN_KEY`; this PR removes those fallbacks and makes the app stop during startup when either required setting is missing. The repository is public, so all historical copies of those values must be treated as exposed and rotated before further deployment. Keep `ENABLE_DEMO_ACCOUNTS=false` on any non-demo deployment.
+Prototype / in progress. The backend requires strong environment-provided signing and admin keys and has no fallback secrets. Historical credentials were committed in earlier Git revisions and must be treated as exposed: rotate both values before deploying this branch. Keep `ENABLE_DEMO_ACCOUNTS=false`.
 
-Production hardening still requires review of authentication/session design, admin access controls, database permissions, payment-provider integration, privacy/data retention, CORS origins, and deployment configuration. Do not use real payment credentials or customer information in this learning project.
+Production hardening still requires review of authentication/session design, admin access controls, database permissions, payment-provider integration, privacy/data retention, CORS origins, and deployment configuration. Admin endpoints require the `X-Admin-Key` header and compare its value in constant time. Do not use real payment credentials or customer information in this learning project.
 
 ## License
 

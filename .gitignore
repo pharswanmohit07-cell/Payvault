@@ -4,13 +4,18 @@ __pycache__/
 *.pyc
 venv/
 .venv/
+
+# Secrets and local environment files
 .env
-*.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
 
 # React frontend
 payvault-ui/node_modules/
 payvault-ui/build/
-payvault-ui/.env*
 
 # Generated local data and platform files
 %APPDATA%/

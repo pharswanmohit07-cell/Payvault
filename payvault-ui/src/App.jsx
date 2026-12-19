@@ -64,11 +64,6 @@ const CAT_META = {
   Other:         { icon: Package,       color: "#6b7280" },
 };
 const CATEGORIES = Object.keys(CAT_META);
-const QUICK_SEND_DEMO_LABELS = {
-  "alex@payvault": { name: "akankshya", avatar: "A" },
-  "sam@payvault": { name: "virat", avatar: "V" },
-  "maya@payvault": { name: "ramu", avatar: "R" },
-};
 const fmt = (n) => `₹${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 function buildPieGradient(entries, total) {
@@ -434,7 +429,6 @@ function AuthScreen({ onLogin, toast, T }) {
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", password: "", phone: "" });
   const set = k => e => setForm(p => ({ ...p, [k]: e.target.value }));
-  const demoAccount = { email: "xyz@payvault.com", password: "XYZ1234" };
 
   const submit = async () => {
     if (loading) return;
@@ -495,24 +489,6 @@ function AuthScreen({ onLogin, toast, T }) {
             </>}
             <Input T={T} label="Email Address" type="email" autoComplete="off" value={form.email} onChange={set("email")} onKeyDown={e => e.key === "Enter" && submit()} />
             <Input T={T} label="Password" type="password" autoComplete="off" value={form.password} onChange={set("password")} onKeyDown={e => e.key === "Enter" && submit()} />
-            {mode === "login" && (
-              <button
-                type="button"
-                onClick={() => {
-                  setForm(p => ({ ...p, email: demoAccount.email, password: demoAccount.password }));
-                  toast("XYZ demo account details filled. Select Sign In to continue.", "info");
-                }}
-                style={{
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  gap: 8, width: "100%", padding: "11px 14px", borderRadius: 10,
-                  border: `1px solid ${T.reviewCardBorder}`, background: T.reviewCard,
-                  color: T.navActiveText, fontFamily: "inherit", fontSize: 13, fontWeight: 800,
-                  cursor: "pointer", textAlign: "center",
-                }}
-              >
-                <Wallet size={15} /> Use demo account
-              </button>
-            )}
             <Btn T={T} variant="primary" loading={loading} style={{ width: "100%", justifyContent: "center", marginTop: 4 }} onClick={submit}>
               {mode === "login" ? "Sign In" : "Create Account"}
             </Btn>
@@ -1028,9 +1004,7 @@ export default function PayVault() {
 
   const categoryAnalytics = analytics ? Object.entries(analytics.by_category).sort((a, b) => b[1] - a[1]) : [];
   const pieGradient = analytics ? buildPieGradient(categoryAnalytics, analytics.total_spent) : "";
-  const quickSendContacts = ["alex@payvault", "sam@payvault", "maya@payvault"]
-    .map(upi => contacts.find(contact => String(contact.upi || "").toLowerCase() === upi))
-    .filter(Boolean);
+  const quickSendContacts = contacts.slice(0, 3);
 
   // Modals
   const [showSend, setShowSend] = useState(false);
@@ -1064,11 +1038,7 @@ export default function PayVault() {
         apiFetch("/contacts", {}, token),
         apiFetch("/analytics", {}, token),
       ]);
-      const displayContacts = c.map(contact => {
-        const demoLabel = QUICK_SEND_DEMO_LABELS[String(contact.upi || "").toLowerCase()];
-        return demoLabel ? { ...contact, name: demoLabel.name, avatar: demoLabel.avatar } : contact;
-      });
-      setWallet(w); setTransactions(t); setContacts(displayContacts); setAnalytics(a);
+      setWallet(w); setTransactions(t); setContacts(c); setAnalytics(a);
     } catch (e) { toast(e.message, "error"); }
     finally { setLoading(false); }
   }, [token]);
